@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delegating to Briareus — Agency Cost Simulator</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #0f172a;
+  color: #e2e8f0;
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 28px 16px 64px;
+}
+
+/* Subtle grid background */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(59,130,246,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(59,130,246,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wrapper {
+  width: 100%;
+  max-width: 680px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Header ─────────────────────────── */
+.game-header {
+  text-align: center;
+  margin-bottom: 36px;
+}
+.game-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #3b82f6;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  margin-bottom: 4px;
+}
+.game-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #64748b;
+}
+.progress-bar-track {
+  height: 3px;
+  background: #1e293b;
+  border-radius: 2px;
+  margin-top: 14px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+  border-radius: 2px;
+  transition: width 0.6s cubic-bezier(0.4,0,0.2,1);
+}
+
+/* ── Screens ─────────────────────────── */
+.screen { display: none; }
+.screen.active {
+  display: block;
+  animation: slideIn 0.4s cubic-bezier(0.4,0,0.2,1);
+}
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Intro ─────────────────────────── */
+.intro-hero { text-align: center; padding: 8px 0 24px; }
+.intro-emoji { font-size: 3.5rem; margin-bottom: 16px; display: block; }
+.intro-title {
+  font-size: 2.1rem;
+  font-weight: 800;
+  color: #f1f5f9;
+  margin-bottom: 10px;
+  line-height: 1.2;
+}
+.intro-subtitle {
+  font-size: 0.97rem;
+  color: #94a3b8;
+  max-width: 520px;
+  margin: 0 auto 28px;
+  line-height: 1.65;
+}
+.agency-cost-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 32px;
+}
+.cost-pill {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 14px 12px;
+  text-align: center;
+}
+.cost-pill .cp-icon { font-size: 1.4rem; margin-bottom: 7px; display: block; }
+.cost-pill h4 { font-size: 0.8rem; font-weight: 700; color: #e2e8f0; margin-bottom: 4px; }
+.cost-pill p { font-size: 0.72rem; color: #64748b; line-height: 1.4; }
+
+.btn-start {
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+  border: none;
+  padding: 15px 44px;
+  border-radius: 50px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.22s;
+  box-shadow: 0 4px 24px rgba(59,130,246,0.35);
+  letter-spacing: 0.02em;
+}
+.btn-start:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(59,130,246,0.5);
+}
+.intro-cite {
+  margin-top: 20px;
+  font-size: 0.72rem;
+  color: #334155;
+}
+
+/* ── Questions ─────────────────────────── */
+.question-step {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #3b82f6;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  margin-bottom: 8px;
+}
+.question-title {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #f1f5f9;
+  margin-bottom: 7px;
+  line-height: 1.3;
+}
+.question-sub {
+  font-size: 0.9rem;
+  color: #64748b;
+  margin-bottom: 20px;
+  line-height: 1.5;
+}
+.question-sub strong { color: #94a3b8; }
+
+.info-banner {
+  background: rgba(245,158,11,0.08);
+  border-left: 3px solid #f59e0b;
+  border-radius: 0 8px 8px 0;
+  padding: 11px 15px;
+  margin-bottom: 18px;
+  font-size: 0.83rem;
+  color: #cbd5e1;
+  line-height: 1.5;
+  display: none;
+}
+.info-banner strong { color: #fbbf24; }
+
+.choices { display: flex; flex-direction: column; gap: 10px; }
+
+.choice-card {
+  background: #1e293b;
+  border: 2px solid #334155;
+  border-radius: 12px;
+  padding: 18px 20px;
+  cursor: pointer;
+  transition: border-color 0.18s, background 0.18s, transform 0.18s;
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  text-align: left;
+}
+.choice-card:hover {
+  border-color: #3b82f6;
+  background: #1a2e4a;
+  transform: translateX(5px);
+}
+.choice-icon {
+  font-size: 1.65rem;
+  flex-shrink: 0;
+  width: 46px; height: 46px;
+  display: flex; align-items: center; justify-content: center;
+  background: #0f172a;
+  border-radius: 10px;
+}
+.choice-body { flex: 1; }
+.choice-body h3 {
+  font-size: 0.97rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  margin-bottom: 4px;
+}
+.choice-body p {
+  font-size: 0.82rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+.choice-badge {
+  flex-shrink: 0;
+  align-self: center;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.badge-h { background: #450a0a; color: #fca5a5; border: 1px solid #7f1d1d; }
+.badge-m { background: #431407; color: #fdba74; border: 1px solid #7c2d12; }
+.badge-l { background: #052e16; color: #86efac; border: 1px solid #14532d; }
+
+/* ── Result ─────────────────────────── */
+.result-top {
+  text-align: center;
+  margin-bottom: 28px;
+}
+.risk-badge {
+  display: inline-block;
+  padding: 5px 16px;
+  border-radius: 20px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 14px;
+}
+.result-headline {
+  font-size: 1.75rem;
+  font-weight: 800;
+  margin-bottom: 6px;
+  line-height: 1.25;
+}
+.result-sub {
+  font-size: 0.82rem;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.metric-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 18px 16px;
+}
+.metric-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #475569;
+  margin-bottom: 8px;
+}
+.metric-value {
+  font-size: 2.1rem;
+  font-weight: 900;
+  line-height: 1;
+  margin-bottom: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.metric-desc { font-size: 0.76rem; color: #64748b; }
+
+.gauge-bar {
+  height: 6px;
+  background: #334155;
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+.gauge-fill {
+  height: 100%;
+  border-radius: 3px;
+  width: 0;
+  transition: width 1.2s cubic-bezier(0.4,0,0.2,1) 0.3s;
+}
+
+.section-card {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 12px;
+}
+.section-heading {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #475569;
+  margin-bottom: 14px;
+}
+
+.narrative-text {
+  font-size: 0.9rem;
+  line-height: 1.7;
+  color: #94a3b8;
+}
+.narrative-text em {
+  color: #cbd5e1;
+  font-style: italic;
+}
+.narrative-text strong { color: #e2e8f0; }
+
+.cost-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid #1e293b;
+  font-size: 0.84rem;
+}
+.cost-row:last-child { border-bottom: none; }
+.cost-row .cr-label { color: #64748b; }
+.cost-row .cr-val { font-weight: 700; }
+
+.item-row {
+  display: flex;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #1e293b;
+  font-size: 0.84rem;
+  color: #64748b;
+  line-height: 1.5;
+  align-items: flex-start;
+}
+.item-row:last-child { border-bottom: none; }
+.item-row .ir-icon { flex-shrink: 0; font-size: 1rem; }
+.item-row strong { color: #cbd5e1; display: block; margin-bottom: 2px; font-size: 0.86rem; }
+
+.framework-box {
+  background: linear-gradient(135deg, rgba(59,130,246,0.07), rgba(139,92,246,0.07));
+  border: 1px solid rgba(99,102,241,0.3);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 0.83rem;
+  color: #94a3b8;
+  line-height: 1.55;
+  margin-bottom: 12px;
+}
+.framework-box strong { color: #a5b4fc; }
+
+/* Mismatch warning boxes */
+.mismatch-box {
+  display: flex;
+  gap: 12px;
+  background: rgba(239,68,68,0.07);
+  border: 1px solid rgba(239,68,68,0.35);
+  border-left: 4px solid #ef4444;
+  border-radius: 0 10px 10px 0;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  font-size: 0.87rem;
+  color: #cbd5e1;
+  line-height: 1.6;
+}
+.mismatch-box.mismatch-yellow {
+  background: rgba(245,158,11,0.07);
+  border-color: rgba(245,158,11,0.35);
+  border-left-color: #f59e0b;
+}
+.mismatch-box strong { color: #f1f5f9; display: block; margin-bottom: 4px; }
+.mismatch-box em { color: #94a3b8; font-style: italic; }
+.mismatch-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+
+.btn-restart {
+  width: 100%;
+  background: transparent;
+  border: 2px solid #334155;
+  color: #64748b;
+  padding: 13px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-top: 4px;
+}
+.btn-restart:hover {
+  border-color: #3b82f6;
+  color: #3b82f6;
+}
+.citation {
+  text-align: center;
+  margin-top: 18px;
+  font-size: 0.7rem;
+  color: #334155;
+  line-height: 1.5;
+}
+
+@media (max-width: 480px) {
+  .agency-cost-row { grid-template-columns: 1fr; }
+  .metrics-grid { grid-template-columns: 1fr; }
+  .intro-title { font-size: 1.7rem; }
+  .question-title { font-size: 1.3rem; }
+}
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- Header -->
+  <div class="game-header">
+    <div class="game-label">RSM · Agency Theory &amp; Agentic AI</div>
+    <div class="progress-bar-track">
+      <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- ══════════ INTRO ══════════ -->
+  <div class="screen active" id="screen-intro">
+    <div class="intro-hero">
+      <span class="intro-emoji">🤖</span>
+      <h1 class="intro-title">Agency Cost Simulator</h1>
+      <p class="intro-subtitle">
+        You're delegating work to an agentic AI system. Make four choices about how you
+        set up and oversee your workflow — then discover what agency problems emerge,
+        what it costs you, and what outcomes to expect.
+      </p>
+
+      <div class="agency-cost-row">
+        <div class="cost-pill">
+          <span class="cp-icon">🛠️</span>
+          <h4>Bonding Costs</h4>
+          <p>Time designing prompts, guardrails &amp; workflows upfront</p>
+        </div>
+        <div class="cost-pill">
+          <span class="cp-icon">🔍</span>
+          <h4>Monitoring Costs</h4>
+          <p>Time observing, verifying &amp; checking AI outputs</p>
+        </div>
+        <div class="cost-pill">
+          <span class="cp-icon">⚠️</span>
+          <h4>Residual Loss</h4>
+          <p>Errors that reach clients or cause real-world harm</p>
+        </div>
+      </div>
+
+      <button class="btn-start" onclick="goTo('q1')">Start Simulation →</button>
+      <div class="intro-cite">
+        Based on Boers (2026) · Rotterdam School of Management
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ Q1: SCENARIO ══════════ -->
+  <div class="screen" id="screen-q1">
+    <div class="question-step">Step 1 of 4 — Your Context</div>
+    <h2 class="question-title">What work are you delegating to an AI agent?</h2>
+    <p class="question-sub">This shapes the <strong>stakes</strong> — how serious it is when the AI makes a mistake.</p>
+
+    <div class="choices">
+      <div class="choice-card" onclick="pick('scenario','email')">
+        <div class="choice-icon">✉️</div>
+        <div class="choice-body">
+          <h3>Client communication</h3>
+          <p>Automated email responses, outreach or follow-ups. AI output goes directly to external people.</p>
+        </div>
+        <span class="choice-badge badge-h">High stakes</span>
+      </div>
+      <div class="choice-card" onclick="pick('scenario','analysis')">
+        <div class="choice-icon">📊</div>
+        <div class="choice-body">
+          <h3>Data analysis &amp; reporting</h3>
+          <p>Reports, financial analysis, research summaries used for internal or external decisions.</p>
+        </div>
+        <span class="choice-badge badge-m">Medium stakes</span>
+      </div>
+      <div class="choice-card" onclick="pick('scenario','code')">
+        <div class="choice-icon">📝</div>
+        <div class="choice-body">
+          <h3>Personal summaries</h3>
+          <p>Summaries, notes or overviews for your own use. Only you read it — errors are easy to spot and fix.</p>
+        </div>
+        <span class="choice-badge badge-l">Lower stakes</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ Q2: KNOWLEDGE ══════════ -->
+  <div class="screen" id="screen-q2">
+    <div class="question-step">Step 2 of 4 — Your Expertise</div>
+    <h2 class="question-title">How well do you know the domain you're delegating?</h2>
+    <p class="question-sub">Domain knowledge determines whether you can <strong>verify</strong> what the AI produces — and catch its mistakes.</p>
+
+    <div class="info-banner" id="info-banner-q2"></div>
+
+    <div class="choices">
+      <div class="choice-card" onclick="pick('knowledge','expert')">
+        <div class="choice-icon">🎓</div>
+        <div class="choice-body">
+          <h3>Expert</h3>
+          <p>I understand this domain deeply. I can review outputs, spot errors, and push back when the AI takes shortcuts or optimises for the wrong goal.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('knowledge','intermediate')">
+        <div class="choice-icon">📚</div>
+        <div class="choice-body">
+          <h3>Intermediate</h3>
+          <p>I have solid working knowledge. I catch obvious mistakes but subtle errors — wrong logic, insecure code, regulatory issues — may slip past me.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('knowledge','novice')">
+        <div class="choice-icon">🆕</div>
+        <div class="choice-body">
+          <h3>Novice / Limited expertise</h3>
+          <p>I'm using AI to fill a knowledge gap. I can't independently verify whether outputs are correct — I rely on the AI being right.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ Q3: CONTEXT ══════════ -->
+  <div class="screen" id="screen-q3">
+    <div class="question-step">Step 3 of 5 — Information Asymmetry</div>
+    <h2 class="question-title">How much contextual knowledge have you transferred to the agent?</h2>
+    <p class="question-sub">The agent only knows what you tell it. <strong>Tacit knowledge</strong> — client history, company context, recent events, unstated expectations — has to be made explicit, or the agent operates in the dark.</p>
+    <div class="choices">
+      <div class="choice-card" onclick="pick('context','rich')">
+        <div class="choice-icon">🗂️</div>
+        <div class="choice-body">
+          <h3>Rich context</h3>
+          <p>RAG or memory files supply relevant background per query. Instructions and context are kept separate in the prompt. The agent has access to company knowledge, past interactions, or domain-specific information.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('context','some')">
+        <div class="choice-icon">📄</div>
+        <div class="choice-body">
+          <h3>Some context</h3>
+          <p>Basic background is included in the prompt — enough for routine cases. Edge cases or nuanced situations may expose gaps in what the agent knows.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('context','minimal')">
+        <div class="choice-icon">❓</div>
+        <div class="choice-body">
+          <h3>Minimal context</h3>
+          <p>The agent works mainly from the task description. It lacks the background knowledge a human would take for granted — relationship history, recent events, implicit expectations.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ Q4: DESIGN ══════════ -->
+  <div class="screen" id="screen-q4">
+    <div class="question-step">Step 4 of 5 — Upfront Investment</div>
+    <h2 class="question-title">How much time do you invest designing the AI workflow?</h2>
+    <p class="question-sub">This is your <strong>bonding cost</strong> — aligning the agent's behaviour with your goals <em>before</em> it runs.</p>
+
+    <div class="choices">
+      <div class="choice-card" onclick="pick('design','thorough')">
+        <div class="choice-icon">🏗️</div>
+        <div class="choice-body">
+          <h3>Thorough — 3 to 4 hours</h3>
+          <p>Detailed system prompts with role assignments, guardrails files, structured output formats, human validation checkpoints, and multi-agent architecture design.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('design','moderate')">
+        <div class="choice-icon">⚙️</div>
+        <div class="choice-body">
+          <h3>Moderate — about 1 hour</h3>
+          <p>Clear instructions with key constraints defined. You set the main guardrails but leave interpretation to the agent for edge cases.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('design','quick')">
+        <div class="choice-icon">⚡</div>
+        <div class="choice-body">
+          <h3>Quick — 15 minutes</h3>
+          <p>A basic prompt to get started fast. You'll learn from errors and refine later rather than preventing problems upfront.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ Q4: VERIFY ══════════ -->
+  <div class="screen" id="screen-q5">
+    <div class="question-step">Step 5 of 5 — Verification</div>
+    <h2 class="question-title">How do you verify the AI's outputs?</h2>
+    <p class="question-sub">This is your <strong>monitoring cost</strong> — how you observe and control what the agent actually produces.</p>
+
+    <div class="choices">
+      <div class="choice-card" onclick="pick('verify','manual')">
+        <div class="choice-icon">👁️</div>
+        <div class="choice-body">
+          <h3>Manual review — every output</h3>
+          <p>You review and approve each output before it's used or sent. Maximum control, highest time cost. Remains the gold standard for high-stakes tasks.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('verify','ai_agent')">
+        <div class="choice-icon">🤖</div>
+        <div class="choice-body">
+          <h3>Second AI agent checks outputs</h3>
+          <p>A separate AI agent with no conversation history critically reviews the first agent's outputs. Scalable verification that spots patterns humans miss under volume.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('verify','expert')">
+        <div class="choice-icon">🔬</div>
+        <div class="choice-body">
+          <h3>External expert for critical outputs</h3>
+          <p>A domain expert reviews outputs you can't evaluate independently. Closes the information asymmetry gap — but requires access to that expertise.</p>
+        </div>
+      </div>
+      <div class="choice-card" onclick="pick('verify','sample')">
+        <div class="choice-icon">🎲</div>
+        <div class="choice-body">
+          <h3>Periodic sample checks / fix when found</h3>
+          <p>Spot-checks occasionally, reactive correction when errors are discovered. Lowest monitoring cost — but accepts higher residual loss.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ RESULT ══════════ -->
+  <div class="screen" id="screen-result">
+    <div id="result-mount"></div>
+  </div>
+
+</div>
+
+<script>
+// ── State ───────────────────────────────────────────────
+const S = { scenario: null, knowledge: null, context: null, design: null, verify: null, current: 'intro' };
+
+const PROGRESS = { intro: 0, q1: 16, q2: 32, q3: 50, q4: 68, q5: 84, result: 100 };
+
+// ── Navigation ──────────────────────────────────────────
+function goTo(name) {
+  document.getElementById('screen-' + S.current).classList.remove('active');
+  document.getElementById('screen-' + name).classList.add('active');
+  S.current = name;
+  document.getElementById('progressFill').style.width = PROGRESS[name] + '%';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (name === 'q2') showBannerQ2();
+}
+
+function pick(key, val) {
+  S[key] = val;
+  const next = { scenario: 'q2', knowledge: 'q3', context: 'q4', design: 'q5', verify: 'result' };
+  if (next[key] === 'result') buildResult();
+  goTo(next[key]);
+}
+
+// ── Q2 contextual banner ────────────────────────────────
+function showBannerQ2() {
+  const msgs = {
+    email:    '<strong>Information asymmetry risk:</strong> Client-facing tasks depend on context the AI doesn\'t have — relationship history, unstated expectations, recent events. The AI cannot know what you know.',
+    analysis: '<strong>Hallucination risk:</strong> Analysis requires accurate reasoning and calculations. AI can produce convincing-looking reports with numerical errors. Experts spotted this; novices often didn\'t.',
+    code:     '<strong>Short-term optimisation:</strong> AI often writes code that works immediately but is not maintainable long-term, or stores passwords in plain text. Experts catch this — novices frequently don\'t notice until later.'
+  };
+  const el = document.getElementById('info-banner-q2');
+  el.innerHTML = msgs[S.scenario] || '';
+  el.style.display = 'block';
+}
+
+// ── Outcome computation ─────────────────────────────────
+function compute() {
+  const { scenario, knowledge, context, design, verify } = S;
+
+  // Quality score (internal only — not shown to user)
+  let quality = 45;
+  quality += { expert: 22, intermediate: 11, novice: 0 }[knowledge];
+  // Context transfer: how much tacit/contextual knowledge the agent has access to.
+  // Minimal context means the agent fills gaps with guesses — a direct driver of
+  // hallucinations, prompt misinterpretation, and goal misalignment.
+  quality += { rich: 18, some: 9, minimal: 0 }[context];
+
+  quality += { thorough: 24, moderate: 12, quick: 0 }[design];
+
+  // Manual verification bonus is reduced when domain knowledge is low:
+  // novices spend time checking outputs they can't actually judge,
+  // so it adds very little to actual quality.
+  let vBonus = { manual: 20, ai_agent: 13, expert: 18, sample: 6 }[verify];
+  if (verify === 'manual' && knowledge === 'novice')       vBonus = 4;
+  else if (verify === 'manual' && knowledge === 'intermediate') vBonus = 14;
+  quality += vBonus;
+  quality = Math.min(quality, 97);
+
+  // Internal time estimates (used for relative labels only)
+  const manual_h  = { email: 10, analysis: 8, code: 15 }[scenario];
+  const setup_h   = { thorough: 4,  moderate: 1,   quick: 0.25 }[design];
+  const verify_h  = { manual: 3,   ai_agent: 0.5, expert: 1,   sample: 0.3 }[verify];
+  const error_rt  = (100 - quality) / 100;
+  const correct_h = error_rt * manual_h * 0.38;
+  const net_saved = Math.max(0, manual_h - verify_h - correct_h - 0.5);
+  const bonding_h = setup_h / 4;
+
+  // Risk level
+  const stakes = { email: 'high', analysis: 'medium', code: 'low' }[scenario];
+  let risk;
+  if (stakes === 'high') {
+    risk = quality >= 87 ? 'moderate' : quality >= 73 ? 'high' : 'critical';
+  } else if (stakes === 'medium') {
+    risk = quality >= 79 ? 'low' : quality >= 63 ? 'moderate' : 'high';
+  } else {
+    risk = quality >= 67 ? 'low' : 'moderate';
+  }
+
+  // Qualitative labels (what the user sees)
+  const ql = (v, lo, hi) => v >= hi ? 'High' : v >= lo ? 'Medium' : 'Low';
+  const q_label       = quality   >= 89 ? 'Very High' : quality   >= 75 ? 'High' : quality >= 60 ? 'Medium' : 'Low';
+  // If you manually review every output, time savings are inherently low —
+  // you're still doing significant human work on every item.
+  const saved_label   = verify === 'manual' ? 'Low' :
+                        net_saved >= 6 ? 'High' : net_saved >= 2.5 ? 'Medium' : 'Low';
+  const setup_label   = setup_h   >= 3  ? 'High'      : setup_h   >= 0.9 ? 'Medium' : 'Low';
+  const correct_label = correct_h >= 2  ? 'High'      : correct_h >= 0.8 ? 'Medium' : 'Low';
+  const bonding_label = bonding_h >= 1.5? 'High'      : bonding_h >= 0.4 ? 'Medium' : 'Low';
+  // Monitoring cost is disproportionately high when a novice does manual checks —
+  // lots of time invested, little actual benefit.
+  // Also flag when manual is applied to low-stakes work (overkill).
+  const mismatch_novice_manual     = verify === 'manual' && knowledge === 'novice';
+  const mismatch_low_stakes_manual = verify === 'manual' && stakes === 'low';
+  // High-stakes tasks with minimal context are especially dangerous: the agent
+  // will confidently fill knowledge gaps with plausible-sounding but wrong answers.
+  const mismatch_low_context_high_stakes = context === 'minimal' && stakes === 'high';
+  const monitor_label = mismatch_novice_manual ? 'Very High' :
+                        verify_h >= 2 ? 'High' : verify_h >= 0.7 ? 'Medium' : 'Low';
+  const residual_label= correct_h >= 2  ? 'High'      : correct_h >= 0.8 ? 'Medium' : 'Low';
+
+  // Qualitative gauge width (for visual bar only)
+  const gauge_pct = quality;
+
+  return { quality, q_label, saved_label, setup_label, correct_label,
+           bonding_label, monitor_label, residual_label, gauge_pct,
+           risk, stakes, manual_h, setup_h, verify_h, correct_h, net_saved,
+           mismatch_novice_manual, mismatch_low_stakes_manual, mismatch_low_context_high_stakes };
+}
+
+// ── Result builder ──────────────────────────────────────
+function buildResult() {
+  const o = compute();
+  const { scenario, knowledge, design, verify } = S;
+
+  const riskCfg = {
+    critical: { color: '#f87171', bg: '#450a0a', border: '#7f1d1d', label: 'Critical Risk',  emoji: '🚨' },
+    high:     { color: '#fb923c', bg: '#431407', border: '#7c2d12', label: 'High Risk',      emoji: '⚠️' },
+    moderate: { color: '#fbbf24', bg: '#422006', border: '#92400e', label: 'Moderate Risk',  emoji: '⚡' },
+    low:      { color: '#4ade80', bg: '#052e16', border: '#14532d', label: 'Low Risk',       emoji: '✅' }
+  };
+  const rc = riskCfg[o.risk];
+  const qColor = o.quality >= 84 ? '#4ade80' : o.quality >= 68 ? '#fbbf24' : '#f87171';
+
+  // Labels
+  const scenLbl = { email: 'client communication', analysis: 'data analysis & reporting', code: 'personal summaries' };
+  const knwLbl  = { expert: 'strong domain expertise', intermediate: 'intermediate knowledge', novice: 'limited domain knowledge' };
+  const ctxLbl  = { rich: 'rich context transfer', some: 'some context', minimal: 'minimal context' };
+  const dsnLbl  = { thorough: 'thorough upfront design', moderate: 'moderate setup', quick: 'a quick start' };
+  const verLbl  = { manual: 'manual review', ai_agent: 'AI agent verification', expert: 'expert review', sample: 'sample checks' };
+  const { context } = S;
+
+  // Headlines per risk
+  const headlines = {
+    critical: 'Errors are reaching the outside world',
+    high:     'Output is inconsistent — corrections are mounting',
+    moderate: 'Functional workflow, manageable residual loss',
+    low:      'Reliable pipeline — investment is paying off'
+  };
+
+  // Narratives
+  const narratives = {
+    critical: `With <strong>${knwLbl[knowledge]}</strong> and <strong>${dsnLbl[design]}</strong>, your ${scenLbl[scenario]} workflow is running largely unchecked. Output quality is low — and in this context errors don't stay internal. One participant described exactly this: <em>"Because ultimately, that customer was emailed two or three times in a row. That's really quite bad, you know."</em> You're spending significant time on reactive corrections, and reputational and regulatory exposure is accumulating.`,
+    high:     `You have ${knwLbl[knowledge]} and chose ${dsnLbl[design]} with ${verLbl[verify]}. Your workflow produces useful output — but errors slip through at a rate that matters for ${scenLbl[scenario]}. Research participants with similar setups acknowledged: <em>"I check too little. I should check more, but I also think: just let it go wrong, then I'll fix it."</em> That trade-off works — until a mistake reaches a client or creates a compliance issue.`,
+    moderate: `A functional setup. With ${knwLbl[knowledge]}, ${dsnLbl[design]}, and ${verLbl[verify]}, your ${scenLbl[scenario]} workflow produces reliable output most of the time. The occasional error is caught before causing serious damage. You're generating meaningful time savings with manageable residual loss. One participant described the balance: <em>"I think you will never know for certain whether it is entirely correct. Unless you invest enormous time, money, and resources in checking."</em>`,
+    low:      `A well-designed delegation. ${knwLbl[knowledge].charAt(0).toUpperCase() + knwLbl[knowledge].slice(1)}, combined with ${dsnLbl[design]} and ${verLbl[verify]}, means your ${scenLbl[scenario]} pipeline is reliable and your oversight costs are proportionate to the returns. The upfront investment is paying off in consistently high-quality output. As one participant noted: <em>"Making the right instructions took the most time. But a good prompt saves time later because it prevents the agent from doing the wrong things."</em>`
+  };
+
+  // Agency problems active
+  const problems = [];
+  if (context === 'minimal') problems.push({ icon: '🌫️', name: 'Information Asymmetry — agent side', desc: 'The agent lacks the tacit and contextual knowledge needed to do this task well. It will fill gaps with plausible guesses, making hallucinations and misinterpretations more likely.' });
+  else if (context === 'some') problems.push({ icon: '🌤️', name: 'Partial Information Asymmetry', desc: 'The agent has some context but gaps remain. Edge cases and nuanced situations may expose missing knowledge.' });
+  if (knowledge === 'novice') problems.push({ icon: '🔍', name: 'Information Asymmetry — principal side', desc: 'You cannot verify AI outputs in your knowledge gap. Both sides face uncertainty: the agent doesn\'t know your implicit requirements, and you can\'t tell when it\'s wrong.' });
+  if (design === 'quick')    problems.push({ icon: '🎯', name: 'Goal Misalignment', desc: 'Ambiguous instructions trigger prompt misinterpretation and short-term optimisation — the agent pursues the literal goal, not your actual intention.' });
+  if (design !== 'thorough') problems.push({ icon: '💥', name: 'Operational Errors', desc: 'Without guardrails and structured output formats, hallucinations, numerical errors, and agent failures are significantly more likely.' });
+  if (scenario === 'email' && verify === 'sample') problems.push({ icon: '📬', name: 'Autonomous Actions Risk', desc: 'Agentic AI doesn\'t just produce incorrect output — it acts. In client communication, an incorrect response is already sent before you discover it.' });
+  if (problems.length === 0) problems.push({ icon: '✅', name: 'Well-mitigated', desc: 'Your design choices address the main agency problems. Some residual risk always remains, but it\'s proportionate to your context and stakes.' });
+
+  // Improvement tips
+  const tips = [];
+  if (context === 'minimal') tips.push({ icon: '🗂️', text: '<strong>Transfer more contextual knowledge to the agent.</strong> Use memory files or RAG to supply relevant background per query, and separate instructions from context in the prompt so the agent knows what to do versus what to work with. The agent cannot know what you don\'t tell it.' });
+  else if (context === 'some') tips.push({ icon: '🗂️', text: '<strong>Consider richer context transfer for complex cases.</strong> For edge cases and nuanced situations, retrieval-augmented generation (RAG) can supply the right background without overwhelming the model\'s context window.' });
+  if (design === 'quick') tips.push({ icon: '🛠️', text: '<strong>Invest in prompt engineering upfront.</strong> Research shows that thorough design prevents far more error-correction effort than it costs. Define explicitly what the agent may and may not do.' });
+  if (o.mismatch_novice_manual) tips.push({ icon: '🔬', text: '<strong>Replace manual review with external expert verification or a second AI agent.</strong> Without domain knowledge to judge quality, manual checking consumes significant time while providing little protection. An expert or AI reviewer can assess what you cannot.' });
+  else if (knowledge === 'novice' && (verify === 'sample' || verify === 'ai_agent')) tips.push({ icon: '🔬', text: '<strong>Add external expert verification</strong> for outputs you cannot evaluate yourself. Without domain knowledge to self-verify, you need a human who can catch what you\'d miss.' });
+  if (o.mismatch_low_stakes_manual) tips.push({ icon: '⚡', text: '<strong>Consider lighter verification for this workflow.</strong> Manual review of every output is disproportionate here — errors are recoverable. Sample checks or a second AI agent give similar quality protection at much lower monitoring cost.' });
+  else if (verify === 'sample' && o.stakes === 'high') tips.push({ icon: '📋', text: '<strong>Implement step-by-step logging.</strong> Detailed logs let you trace exactly where errors occur — turning reactive fixes into targeted improvements.' });
+  if (design !== 'thorough' && knowledge !== 'expert') tips.push({ icon: '⚙️', text: '<strong>Separate instructions from context</strong> in your prompts. This reduces the most common source of misinterpretation — the agent confusing what it\'s supposed to do with what it\'s supposed to work on.' });
+  if (tips.length === 0) tips.push({ icon: '🎯', text: 'Your setup reflects best practices identified in the research. Continue refining through iterative testing — the principal–AI relationship improves as you learn what works and the AI learns your preferences.' });
+
+  // Framework placement
+  const fwText = (() => {
+    const kHigh = knowledge === 'expert';
+    const sHigh = scenario === 'email' || (scenario === 'analysis' && o.stakes !== 'low');
+    if (kHigh && sHigh)  return 'You sit in the <strong>high knowledge / high stakes</strong> quadrant. Research shows principals here verify more frequently by hand and apply stricter guardrails — matching what you described.';
+    if (kHigh && !sHigh) return 'You sit in the <strong>high knowledge / lower stakes</strong> quadrant. Experts in lower-stakes contexts tend to rely more on AI with lighter oversight — a pragmatic balance.';
+    if (!kHigh && sHigh) return 'You sit in the <strong>low knowledge / high stakes</strong> quadrant — the highest-risk position. Principals here face a double bind: they cannot easily verify output <em>and</em> cannot afford errors.';
+    return 'You sit in the <strong>low knowledge / lower stakes</strong> quadrant. Errors are more tolerable here, which is why many novices start with internal or lower-stakes workflows before expanding delegation.';
+  })();
+
+  const html = `
+    <div class="result-top">
+      <div class="risk-badge" style="background:${rc.bg}; color:${rc.color}; border:1px solid ${rc.border}">
+        ${rc.emoji} ${rc.label}
+      </div>
+      <div class="result-headline" style="color:${rc.color}">${headlines[o.risk]}</div>
+      <div class="result-sub">${scenLbl[scenario]} · ${knwLbl[knowledge]} · ${ctxLbl[context]} · ${dsnLbl[design]} · ${verLbl[verify]}</div>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">Output Quality</div>
+        <div class="metric-value" style="color:${qColor}">${o.q_label}</div>
+        <div class="gauge-bar"><div class="gauge-fill" id="qGauge" style="background:${qColor}"></div></div>
+        <div class="metric-desc" style="margin-top:7px">reliability of AI outputs</div>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-label">Setup Investment</div>
+        <div class="metric-value" style="color:#a78bfa">${o.setup_label}</div>
+        <div class="metric-desc">one-time bonding cost upfront</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Ongoing Corrections</div>
+        <div class="metric-value" style="color:${o.correct_label === 'High' ? '#f87171' : o.correct_label === 'Medium' ? '#fbbf24' : '#4ade80'}">${o.correct_label}</div>
+        <div class="metric-desc">residual loss — effort fixing AI errors</div>
+      </div>
+    </div>
+
+    <div class="framework-box">
+      <strong>Framework position:</strong> ${fwText}
+    </div>
+
+    ${o.mismatch_low_context_high_stakes ? `
+    <div class="mismatch-box">
+      <span class="mismatch-icon">🌫️</span>
+      <div><strong>Information asymmetry: the agent is operating without critical context</strong><br>
+      In ${scenLbl[scenario]}, the agent needs to understand things that aren't in the task description — relationship history, recent events, unstated expectations, company-specific knowledge. Without that, it fills the gaps with plausible-sounding guesses. One participant described it: <em>"A question also has context. When you receive a mail from someone, there is a whole person and organisation behind it. The AI does not necessarily know that."</em> The result is outputs that look correct but are missing the nuance that makes them actually useful — or worse, ones that confidently get important details wrong.</div>
+    </div>` : ''}
+
+    ${o.mismatch_novice_manual ? `
+    <div class="mismatch-box">
+      <span class="mismatch-icon">⚠️</span>
+      <div><strong>Mismatch: manual checking without domain expertise</strong><br>
+      You're spending significant time reviewing outputs you can't fully evaluate. Without the knowledge to recognise errors, manual checking either becomes rubber-stamping — you look, but accept most of what you see — or it turns into an exhausting process of second-guessing without a reliable basis for judgment. One participant put it plainly: <em>"I have just accepted that I know little about coding and therefore cannot verify."</em> The monitoring cost is high, but the quality benefit is low. An external expert or a second AI agent would give you better coverage for less effort.</div>
+    </div>` : ''}
+
+    ${o.mismatch_low_stakes_manual ? `
+    <div class="mismatch-box mismatch-yellow">
+      <span class="mismatch-icon">⚡</span>
+      <div><strong>Proportionality check: intensive monitoring for low-stakes work</strong><br>
+      Manually reviewing every output makes sense when errors are costly. Here, they're recoverable — which means the overhead of thorough checking may outweigh what it buys you. As one participant noted: <em>"If you are validating every single step, why use agents at all?"</em> Sample checks or an AI agent would preserve most of the quality benefit at a fraction of the monitoring cost, freeing time for higher-value work.</div>
+    </div>` : ''}
+
+    <div class="section-card">
+      <div class="section-heading">What happens to your workflow</div>
+      <div class="narrative-text">${narratives[o.risk]}</div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-heading">Agency Cost Breakdown</div>
+      <div class="cost-row">
+        <span class="cr-label">🛠️ Bonding cost — designing prompts, guardrails & workflow upfront</span>
+        <span class="cr-val" style="color:#a78bfa">${o.setup_label}</span>
+      </div>
+      <div class="cost-row">
+        <span class="cr-label">🔍 Monitoring cost — ongoing verification of outputs</span>
+        <span class="cr-val" style="color:#60a5fa">${o.monitor_label}</span>
+      </div>
+      <div class="cost-row">
+        <span class="cr-label">⚠️ Residual loss — correcting errors that slip through</span>
+        <span class="cr-val" style="color:${o.residual_label === 'High' ? '#f87171' : o.residual_label === 'Medium' ? '#fbbf24' : '#4ade80'}">${o.residual_label}</span>
+      </div>
+    </div>
+
+    <div class="section-card">
+      <div class="section-heading">Agency Problems in Your Setup</div>
+      ${problems.map(p => `
+        <div class="item-row">
+          <span class="ir-icon">${p.icon}</span>
+          <div><strong>${p.name}</strong>${p.desc}</div>
+        </div>`).join('')}
+    </div>
+
+    <div class="section-card">
+      <div class="section-heading">What Could Improve Your Outcome</div>
+      ${tips.map(t => `
+        <div class="item-row">
+          <span class="ir-icon">${t.icon}</span>
+          <span>${t.text}</span>
+        </div>`).join('')}
+    </div>
+
+    <button class="btn-restart" onclick="restart()">↩ Try a Different Approach</button>
+  `;
+
+  document.getElementById('result-mount').innerHTML = html;
+
+  // Animate quality gauge after DOM is painted
+  setTimeout(() => {
+    const g = document.getElementById('qGauge');
+    if (g) g.style.width = o.quality + '%';
+  }, 120);
+}
+
+// ── Restart ─────────────────────────────────────────────
+function restart() {
+  S.scenario = S.knowledge = S.context = S.design = S.verify = null;
+  goTo('intro');
+}
+</script>
+</body>
+</html>
